@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from dotenv import load_dotenv
 from waitress import serve
 
-from . import IntegrationError, response_data, setting
+from .http_utils import IntegrationError, response_data, setting
 from .database import Database
 from .ebay import EBAY, AppToken, valid_user_id
 

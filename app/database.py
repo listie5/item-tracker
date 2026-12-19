@@ -5,8 +5,9 @@ import sys
 import time
 from contextlib import contextmanager
 from decimal import Decimal
+from typing import NamedTuple
 
-from . import IntegrationError
+from .http_utils import IntegrationError
 
 DAY = 24 * 60 * 60
 
@@ -65,6 +66,11 @@ def process_lock(path):
         yield
 
 
+class AlertState(NamedTuple):
+    last_alert_at: int | None
+    baseline: Decimal | None
+
+
 class Database:
     def __init__(self, path, *, clock=time.time, recover_runs=True):
         self.path = path
@@ -78,14 +84,7 @@ class Database:
             self.connection.executescript(SCHEMA)
             with self.connection:
                 self.connection.execute("BEGIN IMMEDIATE")
-                columns = {row[1] for row in self.connection.execute("PRAGMA table_info(listings)")}
-                if columns and "seller_user_id" not in columns:
-                    if self.connection.execute("SELECT 1 FROM listings LIMIT 1").fetchone():
-                        raise IntegrationError("Existing listing rows lack seller IDs and require an operator decision")
-                    # The preview created an empty table with the old schema.
-                    self.connection.execute("DROP TABLE listings")
-                self.connection.execute(LISTINGS_SCHEMA)
-                self.connection.execute("CREATE INDEX IF NOT EXISTS listings_seller ON listings (seller_user_id)")
+                self._prepare_listings()
                 if self.recover_runs:
                     self.connection.execute(
                         "UPDATE check_runs SET status = 'interrupted', finished_at = ? WHERE status = 'running'",
@@ -95,6 +94,16 @@ class Database:
             self.connection.close()
             raise
         return self
+
+    def _prepare_listings(self) -> None:
+        columns = {row[1] for row in self.connection.execute("PRAGMA table_info(listings)")}
+        if columns and "seller_user_id" not in columns:
+            if self.connection.execute("SELECT 1 FROM listings LIMIT 1").fetchone():
+                raise IntegrationError("Existing listing rows lack seller IDs and require an operator decision")
+            # The preview created an empty table with the old schema.
+            self.connection.execute("DROP TABLE listings")
+        self.connection.execute(LISTINGS_SCHEMA)
+        self.connection.execute("CREATE INDEX IF NOT EXISTS listings_seller ON listings (seller_user_id)")
 
     def __exit__(self, *exc):
         self.connection.close()
@@ -148,7 +157,7 @@ class Database:
             self.connection.execute("UPDATE deletion_state SET generation = generation + 1 WHERE singleton = 1")
             return deleted.rowcount
 
-    def observe(self, product_id, listing, seller_user_id, generation):
+    def observe(self, product_id, listing, seller_user_id, generation) -> AlertState:
         now = int(self.clock())
         amount = str(listing.price)
         key = (product_id, listing.item_id)
@@ -174,10 +183,10 @@ class Database:
                 (*key, seller_user_id, listing.currency, listing.fixed_price, now),
             )
             if previous is None:
-                return None, None
+                return AlertState(None, None)
             previous_seller, currency, fixed_price, baseline, last_alert_at = previous
             if previous_seller != seller_user_id or last_alert_at is None:
-                return None, None
+                return AlertState(None, None)
             if (currency, fixed_price) != (listing.currency, listing.fixed_price) or baseline is None:
                 # Restart comparisons after currency or buying format changes, or expiry.
                 self.connection.execute(
@@ -185,8 +194,8 @@ class Database:
                        WHERE product_id = ? AND external_item_id = ?""",
                     (amount, now, *key),
                 )
-                return last_alert_at, listing.price
-            return last_alert_at, Decimal(baseline)
+                return AlertState(last_alert_at, listing.price)
+            return AlertState(last_alert_at, Decimal(baseline))
 
     def mark_notified(self, product_id, listing, *, update_price):
         now = int(self.clock())

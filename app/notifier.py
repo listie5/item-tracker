@@ -3,18 +3,26 @@
 import re
 import time
 from datetime import UTC, datetime
+from enum import StrEnum
 
 import httpx
 
-from . import IntegrationError, response_data
-
+from .http_utils import IntegrationError, response_data
 from .ebay import DELIVERY_COUNTRY, Listing
 
+
+class AlertType(StrEnum):
+    NEW_LISTING = "NEW_LISTING"
+    PRICE_DROP = "PRICE_DROP"
+    STILL_AVAILABLE = "STILL_AVAILABLE"
+
+
 ALERT_LABELS = {
-    "NEW_LISTING": "New listing",
-    "PRICE_DROP": "Price drop",
-    "STILL_AVAILABLE": "Still available",
+    AlertType.NEW_LISTING: "New listing",
+    AlertType.PRICE_DROP: "Price drop",
+    AlertType.STILL_AVAILABLE: "Still available",
 }
+
 
 def validate_chat_id(chat_id):
     if not re.fullmatch(r"[0-9]{1,16}", chat_id) or not 0 < int(chat_id) < 2**52:
@@ -59,7 +67,8 @@ class Telegram:
             raise
 
 
-def alert_message(event, product_name, listing: Listing):
+def alert_message(event: AlertType | str, product_name: str, listing: Listing, *,
+                  country: str = DELIVERY_COUNTRY) -> str:
     costs = ", ".join(f"{amount} {currency}" for amount, currency in listing.shipping)
     price_label = "Item price" if listing.fixed_price else "Auction price"
     return "\n".join([
@@ -68,6 +77,6 @@ def alert_message(event, product_name, listing: Listing):
         listing.title,
         f"{price_label}: {listing.price} {listing.currency}",
         f"Condition: {listing.condition}",
-        f"Shipping estimates ({DELIVERY_COUNTRY} filter): {costs or "unknown"}",
+        f"Shipping estimates ({country} filter): {costs or "unknown"}",
         listing.url or f"Listing URL unavailable · eBay ID {listing.item_id}",
     ])

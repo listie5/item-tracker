@@ -9,7 +9,9 @@ import pytest
 from app import IntegrationError
 from app.database import DAY, Database
 from app.ebay import Browse
-from app.main import ConfigError, check, load_config, main
+from app.config import ConfigError, load_config
+from app.main import main
+from app.tracker import check
 from app.notifier import send_message
 
 WATCHLIST = """\
@@ -36,6 +38,7 @@ class Services:
             "itemWebUrl": "https://www.ebay.de/itm/123",
             "shippingOptions": [{"shippingCost": {"value": "0.00", "currency": "EUR"}}],
         }
+        self.country = "CZ"
         self.pages = {}
         self.failed_sites = set()
         self.search_statuses = []
@@ -68,7 +71,7 @@ class Services:
                 "seller": {"username": "mutable-name", "userId": self.seller_user_id},
             })
         assert request.url.path.endswith("/item_summary/search")
-        assert "deliveryCountry:CZ" in params["filter"]
+        assert f"deliveryCountry:{self.country}" in params["filter"]
         assert "conditions:{NEW|USED}" in params["filter"]
         assert "buyingOptions:{FIXED_PRICE}" in params["filter"]
         assert params["limit"] == "20"
@@ -96,7 +99,8 @@ def tracker(tmp_path):
         config.write_text(WATCHLIST.replace("settings:\n", f"settings:\n  blocked_listing_ids: {json.dumps(blocked)}\n"),
                           encoding="utf-8")
         settings, products = load_config(config)
-        active_settings = replace(settings, marketplaces=sites, listing_retention_hours=retention)
+        active_settings = replace(settings, marketplaces=sites, listing_retention_hours=retention,
+                                  delivery_country=services.country)
         with Database(path, clock=lambda: now) as db, httpx.Client(transport=httpx.MockTransport(services.reply)) as client:
             browse = Browse(client, "app", "secret", lambda: db.reserve_browse_call(settings.daily_api_budget))
 
@@ -126,6 +130,13 @@ def test_first_alert_merges_searches_and_survives_restart(tracker):
     assert services.details_count == 1
     assert run() == "success"
     assert len(services.alerts) == 1
+
+
+def test_alert_uses_the_same_country_as_search(tracker):
+    services, run, _ = tracker
+    services.country = "DE"
+    assert run() == "success"
+    assert "Shipping estimates (DE filter)" in services.alerts[0]
 
 
 def test_seven_listings_have_seven_specific_alerts(tracker):

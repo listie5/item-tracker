@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import IntegrationError, response_data
+from .http_utils import IntegrationError, response_data
 
 EBAY = "https://api.ebay.com"
 DEFAULT_MARKETPLACE = "EBAY_DE"
@@ -173,6 +173,11 @@ class Listing:
     condition: str = "unknown"
     shipping: tuple[tuple[Decimal, str], ...] = ()
     url: str | None = None
+
+    @property
+    def item_number(self) -> str:
+        """All variations share the same item number in the listing URL."""
+        return self.item_id.split("|", 2)[1] if self.item_id.startswith("v1|") else self.item_id
 
 
 def normalize(item, marketplace, field, query, *, fixed_price_only):

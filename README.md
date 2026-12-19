@@ -187,9 +187,10 @@ Telegram messages and existing alert history alone.
   ISBN-13 or an 8-, 12-, 13- or 14-digit GTIN.
 - Each enabled product sends one request per configured marketplace for each
   configured search method, with up to 20 results per request and no additional
-  pages. The sample starts with `EBAY_DE`, one product and two methods, about
-  192 requests per day at a 15-minute interval before retries. Enable
-  `EBAY_GB` or `EBAY_US` in YAML to broaden that search.
+  pages. The current watchlist uses four products, three marketplaces
+  and two methods, or 24 searches per check. At 48 checks per day that
+  would be 1,152 searches before seller lookups and retries. The tracker
+  waits 30 minutes after each completed check.
 - The tracker processes GTIN results first and merges search results with the
   same eBay listing ID. Keyword searches require the query’s words in the title
   and check the number for numbered box sets. Results can still vary by
@@ -213,10 +214,13 @@ Telegram messages and existing alert history alone.
   recording it can result in a duplicate. Missing search results leave
   existing observations intact until expiry.
 
-The main module coordinates each check. The eBay module handles application
+`app/main.py` handles startup, CLI options and scheduling. `app/config.py`
+validates the YAML. `app/tracker.py` coordinates each check and decides
+which alerts are due. The eBay module handles application
 tokens and Browse results. The database module records observations separately
 from delivery confirmations. The notifier formats alerts and checks Telegram’s
 success response. The Stage 1 probe shares their HTTP request code.
+Shared response validation and safe errors live in `app/http_utils.py`.
 
 ## Stage 1 integration probe
 
