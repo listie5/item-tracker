@@ -1,0 +1,55 @@
+settings:
+  check_interval_minutes: 30
+  delivery_country: CZ
+  # Set a budget below the Browse quota reported for your application.
+  daily_api_budget: 4000
+  marketplaces:
+    - EBAY_DE
+    - EBAY_GB
+    - EBAY_US
+  minimum_price_drop_percent: 5
+  # Use 360 hours after the Developer Portal webhook test passes.
+  listing_retention_hours: 360
+  # Set true only after ending the exemption, registering and testing the webhook.
+  account_deletion_ready: true
+  # Add quoted item numbers from eBay /itm/ links to block alerts globally. (Either mistake by seller or other similar reasons.)
+  blocked_listing_ids: 
+    - "115526966436"
+
+products:
+  - id: fairy-tail-box-3
+    name: Fairy Tail Manga Box Set 3
+    isbn: "9781646510290"
+    keywords: Fairy Tail Manga Box Set 3
+    enabled: true
+    fixed_price_only: true
+    conditions:
+      - new
+      - used
+  - id: fairy-tail-box-4
+    name: Fairy Tail Manga Box Set 4
+    isbn: "9781646510405"
+    keywords: Fairy Tail Manga Box Set 4
+    enabled: true
+    fixed_price_only: true
+    conditions:
+      - new
+      - used
+  - id: fairy-tail-box-5
+    name: Fairy Tail Manga Box Set 5
+    isbn: "9781646511532"
+    keywords: Fairy Tail Manga Box Set 5
+    enabled: true
+    fixed_price_only: true
+    conditions:
+      - new
+      - used
+  - id: fairy-tail-box-6
+    name: Fairy Tail Manga Box Set 6
+    isbn: "9781646512553"
+    keywords: Fairy Tail Manga Box Set 6
+    enabled: true
+    fixed_price_only: true
+    conditions:
+      - new
+      - used
