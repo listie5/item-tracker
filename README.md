@@ -1,11 +1,61 @@
 # Availability Tracker
 
-## Stage 2 local tracker
-
 The tracker reads [config/products.yaml](config/products.yaml) at startup.
 It searches eBay, compares matching listings with local SQLite state and
 sends new-listing, price-drop and still-available alerts to your private
 Telegram chat.
+
+## Running on the VPS
+
+The deployed tracker runs on Ubuntu 24.04 with Python 3.12 from the virtual
+environment in `/home/admin/item_tracker/.venv`. The app and its account-deletion
+webhook share `/home/admin/item_tracker/data/tracker.sqlite3`.
+
+| Service | Role |
+|---|---|
+| `listie-tracker.service` | Runs `python -m app.main`, checks immediately on startup, then waits 30 minutes after each completed cycle |
+| `listie-webhook.service` | Runs `python -m app.webhook` with Waitress on `127.0.0.1:8081` |
+| `caddy.service` | Serves HTTPS and forwards `/ebay/account-deletion` to the webhook |
+
+The tracker starts after the webhook. The deployed watchlist searches for
+Fairy Tail Manga Box Sets 3–6 by ISBN and keywords on eBay Germany, the UK
+and the US. It uses the Czechia delivery filter, a 5% price-drop threshold,
+and a local limit of 4,000 Browse requests per rolling 24 hours.
+
+### Check service health
+
+Run these commands from the VPS shell.
+
+```bash
+systemctl is-active listie-tracker listie-webhook caddy
+sudo journalctl -u listie-tracker -n 50 --no-pager
+sudo journalctl -u listie-webhook -n 25 --no-pager
+```
+
+Expect all three services to report `active`. In the tracker log, look for
+the latest `Check success` summary. A check can succeed with zero matches
+or zero alerts. A `partial` or `failed` summary warrants checking the
+warnings from that cycle.
+
+### Update the live watchlist
+
+Edit `/home/admin/item_tracker/config/products.yaml` on the VPS, then apply
+the change and check the new run.
+
+```bash
+sudo systemctl restart listie-tracker
+sudo journalctl -u listie-tracker -n 50 --no-pager
+```
+
+Keep the VPS watchlist, `.env`, virtual environment and `data/` in place
+when copying application updates. The database holds alert history, the
+rolling API budget and evidence of the signed webhook test. The tracker
+holds a lock while running, so use the service logs for routine checks.
+Run a manual check against the same state only while the service is stopped.
+
+## Local development and fresh setup
+
+The checkpoints below apply to local testing or a fresh installation.
 
 ### First checkpoint — offline tests
 
